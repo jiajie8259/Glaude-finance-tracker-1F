@@ -302,7 +302,7 @@ function calcOrder(d,dm){
     r.items.push({i,name:it.name,qty:num(it.qty),line}); r.sub=r2(r.sub+line); itemRow[i]=r; itemLine[i]={line,u};
     if(!gOrder.includes(g.g)) gOrder.push(g.g);
   });
-  const rows=[...list.filter(r=>!r.ordered),...list.filter(r=>r.ordered).sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:0)];
+  const rows=[...list.filter(r=>r.ordered).sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:0),...list.filter(r=>!r.ordered)];
   rows.forEach(r=>{r.ci=gOrder.indexOf(r.g)});
   return applyDisc({rows,itemRow,itemLine,gOrder},dm||{});
 }
@@ -479,7 +479,7 @@ function renderRecords(c){
   const P=draft.platforms, named=draft.items.filter(it=>it.name.trim());
   const ref=P.filter(p=>named.length&&named.every(it=>hasUnit(it.prices[p]))).map(p=>({p,v:r2(named.reduce((s,it)=>s+num(it.qty)*num(it.prices[p].unit),0))}));
   const dcell=(r,n)=>{const l=(r.lines||[])[n]||{};return `<div class="dcw"><select class="rdm" data-n="${n}">${DISCOUNTS.map(m=>`<option${m===(l.method||DISCOUNTS[0])?' selected':''}>${m}</option>`).join('')}</select><input class="rda" type="number" min="0" max="99999" step="any" inputmode="decimal" placeholder="金額" data-n="${n}" value="${esc(l.amount||'')}"></div>`};
-  let h=`<div class="ecard"><div class="ecard-h">下單紀錄／各下單單位明細<span class="sub" style="font-weight:400">依「平台＋店家」自動分單；折扣填在對應那一列</span></div>
+  let h=`<div class="ecard"><div class="ecard-h">下單紀錄／各下單單位明細<span class="sub" style="font-weight:400">依「平台＋店家」自動分單，已下單排在上方；折扣填在對應那一列；「✔ 全選下單」＝一次把這列商品都標為已下單（也可逐項勾選）</span></div>
     <div class="refline">參考：整張單全買同一平台（未折扣）：${ref.length?ref.map(x=>`<span class="chip">${esc(colLabel(x.p,draft.customName))} <b>${money(x.v)}</b></span>`).join(''):'—'}</div>
     <div class="sheet" style="max-height:none;border:0;border-radius:0"><table class="g rec"><thead><tr><th>狀態</th><th>交易日期</th><th>平台・店家</th><th>商品</th><th class="num">小計</th><th>折扣 ①</th><th>折扣 ②</th><th class="num">實付金額</th><th></th></tr></thead><tbody>`;
   if(!c.rows.length) h+='<tr><td colspan="9" class="empty">尚未選擇購買平台。在上方商品列點選要買的平台，這裡會自動出現各下單單位。</td></tr>';
@@ -490,7 +490,7 @@ function renderRecords(c){
       <td class="wr">${esc(r.items.map(x=>x.name+(x.qty!==1?'×'+money(x.qty):'')).join('、'))}</td>
       <td class="n">${money(r.sub)}</td><td>${dcell(r,0)}</td><td>${dcell(r,1)}</td>
       <td class="n"><b data-rpay="${ri}" class="${r.over?'warn':''}" title="${r.over?'折扣超過小計，實付以 0 計':''}">${money(r.pay)}</b></td>
-      <td>${r.ordered?'<button class="btn sm" data-act="unord">取消下單</button>':'<button class="btn sm pri" data-act="ord">✔ 整組已下單</button>'}</td></tr>`;
+      <td>${r.ordered?'<button class="btn sm" data-act="unord">取消下單</button>':'<button class="btn sm pri" data-act="ord">✔ 全選下單</button>'}</td></tr>`;
   });
   h+=`</tbody><tfoot>
     <tr><td colspan="4">待下單（評估）</td><td class="n" data-t="pSub"></td><td colspan="2" class="n" data-t="pDisc"></td><td class="n" data-t="pPay"></td><td></td></tr>
