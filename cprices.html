@@ -264,7 +264,7 @@ const baseOf=k=>k===SHP2?'蝦皮':k;
 const plabel=(k,cn)=>k===CUSTOM?(cn||'自訂平台'):k===SHP2?'蝦皮':k;
 const colLabel=(k,cn)=>k===SHP2?'蝦皮②':k===CUSTOM?(cn||'自訂平台'):k;
 
-let db=null, orders=[], dismissed={}, draft=null, draftId=null, curCalc=null;
+let snap='', db=null, orders=[], dismissed={}, draft=null, draftId=null, curCalc=null;
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const num=v=>{const n=parseFloat(v);return isFinite(n)?n:0};
@@ -390,8 +390,9 @@ function openEditor(o,seedItems){
   if(!draft.items.length) draft.items=[emptyItem()];
   $('e-date').value=draft.date; $('e-title').value=draft.title;
   $('v-list').style.display='none'; $('v-edit').style.display='';
-  renderChips(); renderSheet(); window.scrollTo({top:0});
+  renderChips(); renderSheet(); snap=snapOf(); window.scrollTo({top:0});
 }
+const snapOf=()=>JSON.stringify({...draft,date:$('e-date').value,title:$('e-title').value});
 function closeEditor(){ $('v-edit').style.display='none'; $('v-list').style.display=''; draft=null; draftId=null; curCalc=null; renderAll(); }
 function renderChips(){
   $('e-chips').innerHTML=ALLP.map(p=>`<label class="pchip ${draft.platforms.includes(p)?'on':''}"><input type="checkbox" data-p="${p}" ${draft.platforms.includes(p)?'checked':''}>${p===CUSTOM?'＋自訂平台':p===SHP2?'＋蝦皮②（第二家店）':p}</label>`).join('');
@@ -654,12 +655,12 @@ async function saveOrder(){
   try{
     if(draftId){ await updateDoc(doc(db,COL,draftId),data); const i=orders.findIndex(o=>o.id===draftId); orders[i]={...orders[i],...data}; }
     else{ const ref=await addDoc(collection(db,COL),{...data,createdAt:Timestamp.now()}); orders.push({...data,id:ref.id,createdMs:Date.now()}); draftId=ref.id; }
-    toast('已儲存'); refreshDatalists();
+    toast('已儲存'); refreshDatalists(); snap=snapOf();
   }catch(e){console.error(e);toast('儲存失敗：'+e.message,true)}
   finally{$('eSave').disabled=false}
 }
 $('eSave').addEventListener('click',saveOrder);
-$('eBack').addEventListener('click',()=>{ if(confirm('返回列表？尚未按「儲存」的變更會遺失。')) closeEditor(); });
+$('eBack').addEventListener('click',()=>{ if(snapOf()===snap||confirm('返回列表？尚未按「儲存」的變更會遺失。')) closeEditor(); });
 
 /* ===== 採購單列表 ===== */
 function renderList(){
