@@ -626,39 +626,44 @@ rec.addEventListener('click',e=>{
 });
 
 /* ===== 儲存 ===== */
-async function saveOrder(){
-  if(!db) return toast('尚未連線 Firebase',true);
+let saving=false;
+async function saveOrder(auto){
+  auto=auto===true; const fail=m=>{if(!auto)toast(m,true)};
+  if(saving) return;
+  if(!db) return fail('尚未連線 Firebase');
+  const s0=snapOf();
   draft.date=$('e-date').value; draft.title=$('e-title').value.trim();
-  if(!draft.date) return toast('請選擇採購日期',true);
+  if(!draft.date) return fail('請選擇採購日期');
   const items=[];
   for(let i=0;i<draft.items.length;i++){
     const it=draft.items[i];
     const hasPrice=Object.values(it.prices).some(v=>hasUnit(v));
-    if(!it.name.trim()){ if(hasPrice||it.buy) return toast(`第 ${i+1} 列有填價格但沒有商品名稱`,true); continue; }
-    if(!(num(it.qty)>0)) return toast(`「${it.name}」數量需大於 0`,true);
+    if(!it.name.trim()){ if(hasPrice||it.buy) return fail(`第 ${i+1} 列有填價格但沒有商品名稱`); continue; }
+    if(!(num(it.qty)>0)) return fail(`「${it.name}」數量需大於 0`);
     const prices={};
     Object.entries(it.prices).forEach(([p,v])=>{ if(hasUnit(v)&&draft.platforms.includes(p)) prices[p]={unit:num(v.unit),note:isShp(p)?(v.note||'').trim():''}; });
-    if(it.buy&&!prices[it.buy]) return toast(`「${it.name}」選了 ${colLabel(it.buy,draft.customName)} 購買，但該平台還沒填單價`,true);
-    if(it.buy&&isShp(it.buy)&&!prices[it.buy].note) return toast(`「${it.name}」選了蝦皮購買，請填店家註記（直營或店家名稱）`,true);
+    if(it.buy&&!prices[it.buy]) return fail(`「${it.name}」選了 ${colLabel(it.buy,draft.customName)} 購買，但該平台還沒填單價`);
+    if(it.buy&&isShp(it.buy)&&!prices[it.buy].note) return fail(`「${it.name}」選了蝦皮購買，請填店家註記（直營或店家名稱）`);
     const cy=parseInt(it.cycleDays,10);
     items.push({name:it.name.trim(),spec:it.spec.trim(),qty:num(it.qty),cycleDays:cy>0?cy:null,prices,buy:it.buy||'',ordered:!!(it.ordered&&it.buy),orderDate:(it.ordered&&it.buy)?(it.orderDate||todayStr()):''});
   }
-  if(!items.length) return toast('請至少輸入一個商品',true);
-  if(items.some(it=>it.prices[CUSTOM])&&!draft.customName.trim()) return toast('請在表頭輸入自訂平台的名稱',true);
+  if(!items.length) return fail('請至少輸入一個商品');
+  if(items.some(it=>it.prices[CUSTOM])&&!draft.customName.trim()) return fail('請在表頭輸入自訂平台的名稱');
   const tmp={platforms:draft.platforms,customName:draft.customName.trim(),items};
   const c=calcOrder(tmp,draft.discounts);
   const discounts=c.rows.filter(r=>r.disc>0).map(r=>({g:r.g,d:r.date,lines:r.lines.filter(l=>num(l.amount)>0).map(l=>({method:l.method||DISCOUNTS[0],amount:num(l.amount)}))}));
   const data={v:3,date:draft.date,title:draft.title,customName:tmp.customName,status:statusOf(items),platforms:draft.platforms,items,discounts,
     summary:{pending:r2(c.t.pPay),ordered:r2(c.t.oPay),total:r2(c.t.pPay+c.t.oPay)}};
-  $('eSave').disabled=true;
+  $('eSave').disabled=true; saving=true;
   try{
     if(draftId){ await updateDoc(doc(db,COL,draftId),data); const i=orders.findIndex(o=>o.id===draftId); orders[i]={...orders[i],...data}; }
     else{ const ref=await addDoc(collection(db,COL),{...data,createdAt:Timestamp.now()}); orders.push({...data,id:ref.id,createdMs:Date.now()}); draftId=ref.id; }
-    toast('已儲存'); refreshDatalists(); snap=snapOf();
-  }catch(e){console.error(e);toast('儲存失敗：'+e.message,true)}
-  finally{$('eSave').disabled=false}
+    refreshDatalists(); snap=s0; const tm=new Date(); if(auto){setSync('ok',`已自動儲存 ${pad(tm.getHours())}:${pad(tm.getMinutes())}`)}else{toast('已儲存');setSync('ok','已連線')}
+  }catch(e){console.error(e);if(auto)setSync('off','自動儲存失敗');else toast('儲存失敗：'+e.message,true)}
+  finally{$('eSave').disabled=false;saving=false}
 }
-$('eSave').addEventListener('click',saveOrder);
+$('eSave').addEventListener('click',()=>saveOrder());
+setInterval(()=>{ if(draft&&$('v-edit').style.display!=='none'&&snapOf()!==snap) saveOrder(true); },60000);
 $('eBack').addEventListener('click',()=>{ if(snapOf()===snap||confirm('返回列表？尚未按「儲存」的變更會遺失。')) closeEditor(); });
 
 /* ===== 採購單列表 ===== */
