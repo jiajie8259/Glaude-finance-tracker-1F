@@ -135,6 +135,9 @@ table.sht{border-collapse:separate;border-spacing:0;table-layout:fixed;width:100
 .rec .dcw input::-webkit-outer-spin-button,.rec .dcw input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
 .rec input.rd{border:1px solid var(--line);border-radius:4px;padding:3px 5px;background:#fff}
 .rec tr.ordr td{background:#f3f9f5}
+.rec .rfs{width:64px;border:1px solid var(--line);border-radius:4px;padding:3px 5px;text-align:right;background:#fff;-moz-appearance:textfield;appearance:textfield}
+.rec .rfs::-webkit-outer-spin-button,.rec .rfs::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+.rec td.fsc{white-space:nowrap}
 .rec tfoot td{background:var(--band);font-weight:700;border-top:1px solid var(--line)}
 .rec tfoot tr.all td{background:#e8f1fb;font-size:15px}
 .rec td.n{text-align:right;font-variant-numeric:tabular-nums}
@@ -348,7 +351,7 @@ async function initFirebase(){
 }
 async function loadAll(){
   const [a,b]=await Promise.all([getDocs(collection(db,COL)),getDocs(collection(db,COL_DIS))]);
-  orders=a.docs.map(d=>{const x=d.data();return upgradeOrder({...x,id:d.id,items:x.items||[],platforms:x.platforms||PLATFORMS.slice(),discounts:x.discounts||[],customName:x.customName||'',createdMs:x.createdAt?.toMillis?.()||0})});
+  orders=a.docs.map(d=>{const x=d.data();return upgradeOrder({...x,id:d.id,items:x.items||[],platforms:x.platforms||PLATFORMS.slice(),discounts:x.discounts||[],freeShip:x.freeShip||{},customName:x.customName||'',createdMs:x.createdAt?.toMillis?.()||0})});
   dismissed={}; b.docs.forEach(d=>dismissed[d.id]=d.data());
   renderAll();
 }
@@ -375,12 +378,12 @@ const cmpP=(a,b)=>(a.orderDate<b.orderDate?-1:a.orderDate>b.orderDate?1:0)||((a.
 
 /* ===== 採購單草稿 ===== */
 const emptyItem=()=>({name:'',spec:'',qty:'1',cycleDays:'',prices:{},buy:'',ordered:false,orderDate:''});
-function newDraft(){return {date:todayStr(),title:'',customName:'',platforms:ALLP.slice(),items:[emptyItem(),emptyItem(),emptyItem()],discounts:{}}}
+function newDraft(){return {date:todayStr(),title:'',customName:'',platforms:ALLP.slice(),items:[emptyItem(),emptyItem(),emptyItem()],discounts:{},free:{}}}
 function draftFromOrder(o){
   return {date:o.date,title:o.title||'',customName:o.customName||'',platforms:ALLP.filter(p=>o.platforms.includes(p)),
     items:o.items.map(it=>({name:it.name,spec:it.spec||'',qty:String(it.qty??1),cycleDays:it.cycleDays?String(it.cycleDays):'',buy:it.buy||'',ordered:!!it.ordered,orderDate:it.orderDate||'',
       prices:Object.fromEntries(Object.entries(it.prices||{}).map(([p,v])=>[p,{unit:String(v.unit),note:v.note||''}]))})),
-    discounts:arrToMap(o.discounts)};
+    discounts:arrToMap(o.discounts),free:{...(o.freeShip||{})}};
 }
 function openEditor(o,seedItems){
   draftId=o?.id||null;
@@ -481,8 +484,8 @@ function renderRecords(c){
   const dcell=(r,n)=>{const l=(r.lines||[])[n]||{};return `<div class="dcw"><select class="rdm" data-n="${n}">${DISCOUNTS.map(m=>`<option${m===(l.method||DISCOUNTS[0])?' selected':''}>${m}</option>`).join('')}</select><input class="rda" type="number" min="0" max="99999" step="any" inputmode="decimal" placeholder="金額" data-n="${n}" value="${esc(l.amount||'')}"></div>`};
   let h=`<div class="ecard"><div class="ecard-h">下單紀錄／各下單單位明細<span class="sub" style="font-weight:400">依「平台＋店家」自動分單，已下單排在上方；折扣填在對應那一列；「✔ 全選下單」＝一次把這列商品都標為已下單（也可逐項勾選）</span></div>
     <div class="refline">參考：整張單全買同一平台（未折扣）：${ref.length?ref.map(x=>`<span class="chip">${esc(colLabel(x.p,draft.customName))} <b>${money(x.v)}</b></span>`).join(''):'—'}</div>
-    <div class="sheet" style="max-height:none;border:0;border-radius:0"><table class="g rec"><thead><tr><th>狀態</th><th>交易日期</th><th>平台・店家</th><th>商品</th><th class="num">小計</th><th>折扣 ①</th><th>折扣 ②</th><th class="num">實付金額</th><th></th></tr></thead><tbody>`;
-  if(!c.rows.length) h+='<tr><td colspan="9" class="empty">尚未選擇購買平台。在上方商品列點選要買的平台，這裡會自動出現各下單單位。</td></tr>';
+    <div class="sheet" style="max-height:none;border:0;border-radius:0"><table class="g rec"><thead><tr><th>狀態</th><th>交易日期</th><th>平台・店家</th><th>商品</th><th class="num">小計</th><th>折扣 ①</th><th>折扣 ②</th><th class="num">實付金額</th><th>免運條件</th><th></th></tr></thead><tbody>`;
+  if(!c.rows.length) h+='<tr><td colspan="10" class="empty">尚未選擇購買平台。在上方商品列點選要買的平台，這裡會自動出現各下單單位。</td></tr>';
   c.rows.forEach((r,ri)=>{
     h+=`<tr data-ri="${ri}" class="${r.ordered?'ordr':''}"><td>${r.ordered?'<span class="mark mk-buy">已下單</span>':'<span class="mark mk-none">待下單</span>'}</td>
       <td>${r.ordered?`<input type="date" class="rd" value="${esc(r.date)}">`:'<span class="sub">—</span>'}</td>
@@ -490,15 +493,17 @@ function renderRecords(c){
       <td class="wr">${esc(r.items.map(x=>x.name+(x.qty!==1?'×'+money(x.qty):'')).join('、'))}</td>
       <td class="n">${money(r.sub)}</td><td>${dcell(r,0)}</td><td>${dcell(r,1)}</td>
       <td class="n"><b data-rpay="${ri}" class="${r.over?'warn':''}" title="${r.over?'折扣超過小計，實付以 0 計':''}">${money(r.pay)}</b></td>
+      <td class="fsc"><div style="display:flex;align-items:center;gap:3px">滿<input class="rfs" type="number" min="0" max="99999" step="any" inputmode="decimal" placeholder="金額" data-g="${esc(r.g)}" value="${esc(draft.free[r.g]||'')}"></div><div class="sub fsn" data-fs="${ri}">${fsTxt(r)}</div></td>
       <td>${r.ordered?'<button class="btn sm" data-act="unord">取消下單</button>':'<button class="btn sm pri" data-act="ord">✔ 全選下單</button>'}</td></tr>`;
   });
   h+=`</tbody><tfoot>
-    <tr><td colspan="4">待下單（評估）</td><td class="n" data-t="pSub"></td><td colspan="2" class="n" data-t="pDisc"></td><td class="n" data-t="pPay"></td><td></td></tr>
-    <tr><td colspan="4">已下單（實付）</td><td class="n" data-t="oSub"></td><td colspan="2" class="n" data-t="oDisc"></td><td class="n" data-t="oPay"></td><td></td></tr>
-    <tr class="all"><td colspan="4">合計</td><td class="n" data-t="aSub"></td><td colspan="2" class="n" data-t="aDisc"></td><td class="n" data-t="aPay"></td><td></td></tr>
+    <tr><td colspan="4">待下單（評估）</td><td class="n" data-t="pSub"></td><td colspan="2" class="n" data-t="pDisc"></td><td class="n" data-t="pPay"></td><td></td><td></td></tr>
+    <tr><td colspan="4">已下單（實付）</td><td class="n" data-t="oSub"></td><td colspan="2" class="n" data-t="oDisc"></td><td class="n" data-t="oPay"></td><td></td><td></td></tr>
+    <tr class="all"><td colspan="4">合計</td><td class="n" data-t="aSub"></td><td colspan="2" class="n" data-t="aDisc"></td><td class="n" data-t="aPay"></td><td></td><td></td></tr>
   </tfoot></table></div></div>`;
   $('e-rec').innerHTML=h; fillTotals(c);
 }
+const fsTxt=r=>{const t=num(draft.free[r.g]);return t>0?(r.sub>=t?'<span class="down">✔ 已達免運</span>':`還差 ${money(r2(t-r.sub))}`):''};
 function fillTotals(c){
   const t=c.t, set=(k,v)=>{const e=$('e-rec').querySelector(`[data-t="${k}"]`); if(e) e.textContent=v};
   set('pSub',money(t.pSub));set('pDisc','折抵 '+money(t.pDisc));set('pPay',money(t.pPay));
@@ -508,6 +513,8 @@ function fillTotals(c){
 function updateRecPay(){
   const c=calcOrder(draft,draft.discounts); curCalc=c;
   c.rows.forEach((r,ri)=>{const e=$('e-rec').querySelector(`[data-rpay="${ri}"]`); if(e){e.textContent=money(r.pay);e.classList.toggle('warn',r.over)}});
+  c.rows.forEach((r,ri)=>{const e=$('e-rec').querySelector(`[data-fs="${ri}"]`); if(e) e.innerHTML=fsTxt(r)});
+  $('e-rec').querySelectorAll('.rfs').forEach(inp=>{ if(inp!==document.activeElement) inp.value=draft.free[inp.dataset.g]||'' });
   fillTotals(c);
 }
 function updateHint(i){
@@ -604,7 +611,8 @@ $('e-title').addEventListener('input',()=>draft.title=$('e-title').value);
 /* 下單紀錄表事件 */
 const rec=$('e-rec');
 rec.addEventListener('input',e=>{
-  const el=e.target; if(!(el.classList.contains('rda')||el.classList.contains('rdm'))) return;
+  const el=e.target;
+  if(el.classList.contains('rfs')){ draft.free[el.dataset.g]=el.value; updateRecPay(); return } if(!(el.classList.contains('rda')||el.classList.contains('rdm'))) return;
   const tr=el.closest('tr[data-ri]'), r=curCalc.rows[+tr.dataset.ri], n=+el.dataset.n;
   const arr=draft.discounts[r.key]||(draft.discounts[r.key]=[{method:DISCOUNTS[0],amount:''},{method:DISCOUNTS[0],amount:''}]);
   if(el.classList.contains('rda')) arr[n].amount=el.value; else arr[n].method=el.value;
@@ -652,7 +660,8 @@ async function saveOrder(auto){
   const tmp={platforms:draft.platforms,customName:draft.customName.trim(),items};
   const c=calcOrder(tmp,draft.discounts);
   const discounts=c.rows.filter(r=>r.disc>0).map(r=>({g:r.g,d:r.date,lines:r.lines.filter(l=>num(l.amount)>0).map(l=>({method:l.method||DISCOUNTS[0],amount:num(l.amount)}))}));
-  const data={v:3,date:draft.date,title:draft.title,customName:tmp.customName,status:statusOf(items),platforms:draft.platforms,items,discounts,
+  const freeShip={}; c.rows.forEach(r=>{const t=num(draft.free[r.g]); if(t>0) freeShip[r.g]=t});
+  const data={v:3,freeShip,date:draft.date,title:draft.title,customName:tmp.customName,status:statusOf(items),platforms:draft.platforms,items,discounts,
     summary:{pending:r2(c.t.pPay),ordered:r2(c.t.oPay),total:r2(c.t.pPay+c.t.oPay)}};
   $('eSave').disabled=true; saving=true;
   try{
@@ -707,8 +716,8 @@ function exportCsv(){
     L.push([o.date,o.title,it.name,it.spec,it.qty,...ALLP.map(p=>it.prices[p]?.unit??''),o.customName||'',it.prices['蝦皮']?.note||'',it.prices[SHP2]?.note||'',g?g.label:'',b?b.unit:'',b?r2(b.unit*it.qty):'',it.ordered?'是':'',it.orderDate||'',it.cycleDays??''].map(q).join(','));
   }));
   L.push('');
-  L.push(['採購日期','採購單','狀態','交易日期','平台・店家','商品','小計','折扣','實付金額'].map(q).join(','));
-  sorted.forEach(o=>{const c=calcOrder(o,arrToMap(o.discounts)); c.rows.forEach(r=>L.push([o.date,o.title,r.ordered?'已下單':'待下單',r.date,r.label,r.items.map(x=>x.name+'×'+x.qty).join('、'),r.sub,r2(r.sub-r.pay),r.pay].map(q).join(',')))});
+  L.push(['採購日期','採購單','狀態','交易日期','平台・店家','商品','小計','折扣','實付金額','免運條件(滿額)'].map(q).join(','));
+  sorted.forEach(o=>{const c=calcOrder(o,arrToMap(o.discounts)); c.rows.forEach(r=>L.push([o.date,o.title,r.ordered?'已下單':'待下單',r.date,r.label,r.items.map(x=>x.name+'×'+x.qty).join('、'),r.sub,r2(r.sub-r.pay),r.pay,(o.freeShip||{})[r.g]??''].map(q).join(',')))});
   const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob(['﻿'+L.join('\r\n')],{type:'text/csv;charset=utf-8'}));
   a.download=`cprices_${todayStr()}.csv`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(a.href),1000);
 }
