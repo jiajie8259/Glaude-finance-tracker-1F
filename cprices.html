@@ -238,6 +238,7 @@ svg.ch{width:100%;height:auto;display:block;margin-bottom:4px}
 
 <datalist id="dl-items"></datalist><datalist id="dl-specs"></datalist><datalist id="dl-shops"></datalist>
 <div class="mbg" id="rm"><div class="modal"><h3>🔔 該補貨了</h3><div id="rm-body"></div><div style="margin-top:8px"><button class="btn" id="rm-close">先關閉（提醒仍保留）</button></div></div></div>
+<div class="mbg" id="tm"><div class="modal"><h3>↪ 轉移到另一張採購單</h3><div id="tm-body"></div><div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn pri" id="tm-ok">確定轉移</button><button class="btn" id="tm-cancel">取消</button></div></div></div>
 <div class="toast" id="toast"></div>
 
 <script type="module">
@@ -494,7 +495,7 @@ function renderRecords(c){
       <td class="n">${money(r.sub)}</td><td>${dcell(r,0)}</td><td>${dcell(r,1)}</td>
       <td class="n"><b data-rpay="${ri}" class="${r.over?'warn':''}" title="${r.over?'折扣超過小計，實付以 0 計':''}">${money(r.pay)}</b></td>
       <td class="fsc"><div style="display:flex;align-items:center;gap:3px">滿<input class="rfs" type="number" min="0" max="99999" step="any" inputmode="decimal" placeholder="金額" data-g="${esc(r.g)}" value="${esc(draft.free[r.g]||'')}"></div><div class="sub fsn" data-fs="${ri}">${fsTxt(r)}</div></td>
-      <td>${r.ordered?'<button class="btn sm" data-act="unord">取消下單</button>':'<button class="btn sm pri" data-act="ord">✔ 全選下單</button>'}</td></tr>`;
+      <td>${r.ordered?'<button class="btn sm" data-act="unord">取消下單</button>':'<div style="display:flex;gap:4px;flex-wrap:wrap"><button class="btn sm pri" data-act="ord">✔ 全選下單</button><button class="btn sm" data-act="mv" title="把這列待下單商品移到另一張採購單">↪ 轉移</button></div>'}</td></tr>`;
   });
   h+=`</tbody><tfoot>
     <tr><td colspan="4">待下單（評估）</td><td class="n" data-t="pSub"></td><td colspan="2" class="n" data-t="pDisc"></td><td class="n" data-t="pPay"></td><td></td><td></td></tr>
@@ -626,6 +627,7 @@ rec.addEventListener('change',e=>{
 rec.addEventListener('click',e=>{
   const b=e.target.closest('[data-act]'); if(!b) return;
   const r=curCalc.rows[+b.closest('tr[data-ri]').dataset.ri];
+  if(b.dataset.act==='mv'){ openMove(r); return }
   if(b.dataset.act==='ord'){
     for(const x of r.items){const err=orderErr(draft.items[x.i]); if(err) return toast(`「${x.name}」${err}`,true)}
     r.items.forEach(x=>{const it=draft.items[x.i];it.ordered=true;it.orderDate=todayStr()});
@@ -667,13 +669,59 @@ async function saveOrder(auto){
   try{
     if(draftId){ await updateDoc(doc(db,COL,draftId),data); const i=orders.findIndex(o=>o.id===draftId); orders[i]={...orders[i],...data}; }
     else{ const ref=await addDoc(collection(db,COL),{...data,createdAt:Timestamp.now()}); orders.push({...data,id:ref.id,createdMs:Date.now()}); draftId=ref.id; }
-    refreshDatalists(); snap=s0; const tm=new Date(); if(auto){setSync('ok',`已自動儲存 ${pad(tm.getHours())}:${pad(tm.getMinutes())}`)}else{toast('已儲存');setSync('ok','已連線')}
+    refreshDatalists(); snap=s0; const tm=new Date(); if(auto){setSync('ok',`已自動儲存 ${pad(tm.getHours())}:${pad(tm.getMinutes())}`)}else{toast('已儲存');setSync('ok','已連線')}; return true
   }catch(e){console.error(e);if(auto)setSync('off','自動儲存失敗');else toast('儲存失敗：'+e.message,true)}
   finally{$('eSave').disabled=false;saving=false}
 }
 $('eSave').addEventListener('click',()=>saveOrder());
 setInterval(()=>{ if(draft&&$('v-edit').style.display!=='none'&&snapOf()!==snap) saveOrder(true); },60000);
 $('eBack').addEventListener('click',()=>{ if(snapOf()===snap||confirm('返回列表？尚未按「儲存」的變更會遺失。')) closeEditor(); });
+
+
+/* ===== 待下單商品轉移到另一張採購單 ===== */
+function openMove(r){
+  const others=orders.filter(o=>o.id!==draftId).sort((a,b)=>cmpO(b,a));
+  $('tm-body').innerHTML=`<div class="hint" style="margin-bottom:8px">來源：<b>${esc(r.label)}</b>（待下單）。勾選要轉移的商品，連同各平台報價、購買平台與店家一起移過去；轉移後的商品在目標單中為「待下單」。折扣與免運條件不會移動。</div>
+    ${r.items.map(x=>`<label style="display:block;margin:4px 0"><input type="checkbox" class="tm-i" value="${x.i}" checked> ${esc(x.name)} ×${money(x.qty)}　<span class="sub">小計 ${money(x.line)}</span></label>`).join('')}
+    <div class="fg" style="margin-top:10px"><label>轉移到</label><select id="tm-to"><option value="new">＋ 新採購單（今天）</option>${others.map(o=>`<option value="${o.id}">${o.date}｜${esc(o.title||'（未命名）')}｜${o.items.length} 項｜${({done:'已採買',partial:'部分下單',planning:'評估中'})[statusOf(o.items)]}</option>`).join('')}</select></div>`;
+  $('tm').classList.add('on');
+}
+async function doMove(){
+  if(!db) return toast('尚未連線 Firebase',true);
+  const idxs=[...$('tm-body').querySelectorAll('.tm-i:checked')].map(e=>+e.value).sort((a,b)=>a-b);
+  if(!idxs.length) return toast('請至少勾選一項商品',true);
+  const items=idxs.map(i=>{const it=draft.items[i],prices={};
+    Object.entries(it.prices).forEach(([p,v])=>{ if(hasUnit(v)) prices[p]={unit:num(v.unit),note:isShp(p)?(v.note||'').trim():''}; });
+    const cy=parseInt(it.cycleDays,10);
+    return {name:it.name.trim(),spec:(it.spec||'').trim(),qty:num(it.qty),cycleDays:cy>0?cy:null,prices,buy:it.buy||'',ordered:false,orderDate:''}});
+  const cn=draft.customName.trim(), usesCustom=items.some(it=>it.prices[CUSTOM]), to=$('tm-to').value;
+  $('tm-ok').disabled=true;
+  try{
+    if(to==='new'){
+      const plats=ALLP.filter(p=>draft.platforms.includes(p)||items.some(it=>it.prices[p]));
+      const c=calcOrder({platforms:plats,customName:cn,items},{});
+      const data={v:3,date:todayStr(),title:'',customName:cn,status:statusOf(items),platforms:plats,items,discounts:[],freeShip:{},summary:{pending:r2(c.t.pPay),ordered:0,total:r2(c.t.pPay)}};
+      const ref=await addDoc(collection(db,COL),{...data,createdAt:Timestamp.now()}); orders.push({...data,id:ref.id,createdMs:Date.now()});
+    }else{
+      const T=orders.find(o=>o.id===to); if(!T) throw new Error('找不到目標採購單');
+      if(usesCustom&&T.customName&&T.customName!==cn){ $('tm-ok').disabled=false; return toast(`目標單的自訂平台名稱是「${T.customName}」，與本單「${cn||'未命名'}」不同，無法轉移`,true); }
+      const merged=[...T.items,...items], customName=usesCustom?cn:(T.customName||'');
+      const plats=ALLP.filter(p=>T.platforms.includes(p)||items.some(it=>it.prices[p]));
+      const c=calcOrder({platforms:plats,customName,items:merged},arrToMap(T.discounts));
+      const data={items:merged,platforms:plats,customName,status:statusOf(merged),summary:{pending:r2(c.t.pPay),ordered:r2(c.t.oPay),total:r2(c.t.pPay+c.t.oPay)}};
+      await updateDoc(doc(db,COL,T.id),data); Object.assign(T,data);
+    }
+  }catch(e){console.error(e);$('tm-ok').disabled=false;return toast('轉移失敗：'+e.message,true)}
+  $('tm-ok').disabled=false; $('tm').classList.remove('on');
+  idxs.slice().reverse().forEach(i=>draft.items.splice(i,1));
+  if(!draft.items.length) draft.items.push(emptyItem());
+  renderSheetKeep(); refreshDatalists();
+  const sv=await saveOrder(false);
+  toast(sv?`已轉移 ${items.length} 項商品；本單已儲存`:`已轉移 ${items.length} 項商品到目標單；本單尚未儲存，請修正後按儲存`,!sv);
+}
+$('tm-ok').addEventListener('click',doMove);
+$('tm-cancel').addEventListener('click',()=>$('tm').classList.remove('on'));
+$('tm').addEventListener('click',e=>{if(e.target===$('tm'))$('tm').classList.remove('on')});
 
 /* ===== 採購單列表 ===== */
 function renderList(){
