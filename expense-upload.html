@@ -428,7 +428,8 @@ const BANK_PARSERS = {
   kumamon: parseKumamon,
   ubot: parseUbot,
   dbs: parseDBSEco,
-  fubonj: parseFubonJ
+  fubonj: parseFubonJ,
+  ctbc: parseCtbc
 };
 
 function updateParserHint(){
@@ -475,7 +476,7 @@ function parseGeneric(extracted){
    之後有空再補完整的交易解析邏輯。
    ---------------------------------------------------------------- */
 const BILLING_PERIOD_DETECTORS = {
-  ctbc: (pages)=> extractStandaloneRocYearMonth(pages, 1),
+  ctbc: (pages)=> extractCtbcBillingPeriod(pages),
   dawa: (pages)=> extractYearMonthTitle(pages, 1)
 };
 
@@ -504,6 +505,106 @@ function extractStandaloneRocYearMonth(pages, pageLimit){
       const [rocY, m] = hit.str.trim().split('/');
       const year = parseInt(rocY,10) + 1911;
       return `${year}-${String(parseInt(m,10)).padStart(2,'0')}`;
+    }
+  }
+  return null;
+}
+
+/* ---------- 中國信託（中華電信聯名卡）----------
+   這份 PDF 的中文字型沒有對應的文字編碼，PDF.js 抓不到任何中文（連表頭「消費日」
+   「消費明細」都抓不到），只抓得到數字、日期、英文。所以：
+   1. 不能靠表頭文字找欄位，改用觀察到的固定座標範圍。
+   2. 中文摘要（像「悠遊卡加值－大南汽車」）抓不到，只剩 CHT 之類的英數字；
+      抓不到時摘要先填「（摘要讀取不到，請手動補）」，金額跟日期仍然是準的，
+      核對時可以對照原始 PDF 自行補上摘要。
+   3. 第 2 頁最上方「帳單結帳日／上期帳單金額／本期帳款…」摘要列也有 115/12/15 這種日期，
+      但同一行會有 5～6 個金額，用這個特徵排除，避免被誤判成一筆交易。
+   4. 消費日（x≈13）欄位有時是空的（像自動扣繳列只有入帳日），這時改用入帳起息日（x≈64）。
+   ---------------------------------------------------------------- */
+function parseCtbc(extracted, helpers){
+  const DATE1_COL = [5, 45];    // 消費日
+  const DATE2_COL = [55, 105];  // 入帳起息日
+  const DESC_COL  = [105, 245]; // 消費摘要（只抓得到英數字）
+  const AMT_COL   = [245, 312]; // 台幣金額（右對齊，右緣約 x=300）
+  const DATE_RE = /^\d{2,3}\/\d{1,2}\/\d{1,2}$/;
+  const AMT_RE = /^[+\-]?[\d,]+(?:\.\d+)?$/;
+  const SAME_LINE = 3;
+
+  if(helpers && helpers.setDebugColumnBounds){
+    helpers.setDebugColumnBounds([
+      { name: '消費日(固定範圍)', x: DATE1_COL[0] },
+      { name: '入帳起息日(固定範圍)', x: DATE2_COL[0] },
+      { name: '消費摘要(固定範圍)', x: DESC_COL[0] },
+      { name: '台幣金額(固定範圍)', x: AMT_COL[0] }
+    ]);
+  }
+
+  const rows = [];
+  extracted.pages.forEach(({ items })=>{
+    // 依 y 把同一行的文字片段分組（容許些微誤差）
+    const lines = [];
+    items.slice().sort((a,b)=> b.y - a.y).forEach(it=>{
+      const line = lines.find(l=> Math.abs(l.y - it.y) <= SAME_LINE);
+      if(line) line.items.push(it); else lines.push({ y: it.y, items: [it] });
+    });
+
+    lines.forEach(line=>{
+      const its = line.items;
+      const d1 = its.find(it=> it.x >= DATE1_COL[0] && it.x < DATE1_COL[1] && DATE_RE.test(it.str.trim()));
+      const d2 = its.find(it=> it.x >= DATE2_COL[0] && it.x < DATE2_COL[1] && DATE_RE.test(it.str.trim()));
+      const dateItem = d1 || d2;
+      if(!dateItem) return;
+
+      // 帳單摘要列（結帳日、上期帳單金額…）同一行有很多個金額，不是交易
+      const numericCount = its.filter(it=> AMT_RE.test(it.str.trim().replace(/\s+/g,''))).length;
+      if(numericCount >= 5) return;
+
+      const amtText = its
+        .filter(it=> it.x >= AMT_COL[0] && it.x < AMT_COL[1] && AMT_RE.test(it.str.trim().replace(/\s+/g,'')))
+        .sort((a,b)=> a.x - b.x)
+        .map(it=> it.str).join('').replace(/\s+/g,'').replace(/,/g,'');
+      const amount = parseFloat(amtText);
+      if(isNaN(amount)) return;
+
+      const descText = its
+        .filter(it=> it.x >= DESC_COL[0] && it.x < DESC_COL[1])
+        .sort((a,b)=> a.x - b.x)
+        .map(it=> it.str).join(' ').replace(/\s+/g,' ').trim();
+      // 中文被吃掉後，偶爾會殘留單一個數字（例如「2逾期還款…」只剩「2」），視為沒抓到
+      const cleanDesc = /^[\d\s]{0,2}$/.test(descText) ? '' : descText;
+
+      rows.push({
+        date: normalizeDate(dateItem.str.trim()),
+        description: cleanDesc || '（摘要讀取不到，請手動補）',
+        amount,
+        currency: 'TWD'
+      });
+    });
+  });
+
+  return rows;
+}
+
+/* 中信帳單第 1 頁最上方的頁首會印「115年12月」，中文抓不到，只剩 "115" 跟 "12" 兩個
+   在同一行、緊鄰的文字片段，用這個特徵抓帳單年月。
+   抓不到的話退而求其次：用第 2 頁帳單摘要列的「結帳日」(例如 115/12/15) 的年月。 */
+function extractCtbcBillingPeriod(pages){
+  const first = pages[0];
+  if(first){
+    const tops = first.items.filter(it=> it.y > 900);
+    for(const yr of tops.filter(it=> /^\d{3}$/.test(it.str.trim()))){
+      const mo = tops.find(it=> /^\d{1,2}$/.test(it.str.trim()) && Math.abs(it.y - yr.y) <= 3 && it.x > yr.x && it.x - yr.x < 40);
+      if(mo){
+        const year = parseInt(yr.str.trim(),10) + 1911;
+        return `${year}-${String(parseInt(mo.str.trim(),10)).padStart(2,'0')}`;
+      }
+    }
+  }
+  for(const { items } of pages){
+    const cands = items.filter(it=> it.y > 900 && it.x < 60 && /^\d{3}\/\d{1,2}\/\d{1,2}$/.test(it.str.trim()));
+    if(cands.length){
+      const [rocY, m] = cands[0].str.trim().split('/');
+      return `${parseInt(rocY,10) + 1911}-${String(parseInt(m,10)).padStart(2,'0')}`;
     }
   }
   return null;
