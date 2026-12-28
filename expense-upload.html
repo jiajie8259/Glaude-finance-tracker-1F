@@ -190,6 +190,8 @@
         <div class="empty-preview">上傳 PDF 後，解析出來的交易會顯示在這裡讓你核對。</div>
       </div>
       <button class="add-row-btn" id="add-row-btn" style="display:none;">＋ 手動新增一列</button>
+      <button class="add-row-btn" id="ocr-btn" style="display:none; margin-left:8px;">🔎 用 OCR 補摘要（中文讀不到時使用）</button>
+      <div id="ocr-status" class="status" style="display:none;"></div>
     </div>
   </section>
 
@@ -333,7 +335,10 @@ async function parsePdfWithPasswordPrompt(file, cardId){
   let wrongAttempt = false;
   while(true){
     try{
-      return await parsePdf(file, password, cardId);
+      const result = await parsePdf(file, password, cardId);
+      window.__lastFile = file;               // OCR 補摘要時需要重新讀取這份 PDF
+      window.__lastPdfPassword = password;
+      return result;
     } catch(err){
       if(err.name === 'PasswordException'){
         password = await askPassword(wrongAttempt);
@@ -521,6 +526,8 @@ function extractStandaloneRocYearMonth(pages, pageLimit){
       但同一行會有 5～6 個金額，用這個特徵排除，避免被誤判成一筆交易。
    4. 消費日（x≈13）欄位有時是空的（像自動扣繳列只有入帳日），這時改用入帳起息日（x≈64）。
    ---------------------------------------------------------------- */
+const OCR_PLACEHOLDER = '（摘要讀取不到，請手動補）';
+
 function parseCtbc(extracted, helpers){
   const DATE1_COL = [5, 45];    // 消費日
   const DATE2_COL = [55, 105];  // 入帳起息日
@@ -540,7 +547,7 @@ function parseCtbc(extracted, helpers){
   }
 
   const rows = [];
-  extracted.pages.forEach(({ items })=>{
+  extracted.pages.forEach(({ pageNum, items })=>{
     // 依 y 把同一行的文字片段分組（容許些微誤差）
     const lines = [];
     items.slice().sort((a,b)=> b.y - a.y).forEach(it=>{
@@ -575,9 +582,11 @@ function parseCtbc(extracted, helpers){
 
       rows.push({
         date: normalizeDate(dateItem.str.trim()),
-        description: cleanDesc || '（摘要讀取不到，請手動補）',
+        description: cleanDesc || OCR_PLACEHOLDER,
         amount,
-        currency: 'TWD'
+        currency: 'TWD',
+        // 記下這一列在 PDF 裡的位置，讓「OCR 補摘要」知道要去哪裡截圖辨識（不會存進資料庫）
+        _ocr: { page: pageNum, y: dateItem.y, x0: DESC_COL[0], x1: AMT_COL[0] }
       });
     });
   });
@@ -1242,6 +1251,7 @@ function renderPreview(rows){
 }
 
 function drawTable(){
+  updateOcrButton();
   if(previewRows.length === 0){
     previewWrap.innerHTML = `<div class="empty-preview">目前沒有任何列，點下面「手動新增一列」開始輸入。</div>`;
     saveBtn.disabled = true;
@@ -1309,6 +1319,108 @@ document.getElementById('clear-btn').addEventListener('click', ()=>{
   drawTable();
   addRowBtn.style.display = 'none';
 });
+
+/* ---------- OCR 補摘要（中信這類 PDF 讀不到中文時使用）----------
+   做法：把摘要欄那一行的 PDF 區域轉成高解析度圖片，丟給瀏覽器端的 Tesseract.js
+   （繁體中文模型）辨識。全部在你自己的瀏覽器執行，不會上傳帳單。
+   第一次使用要從 CDN 載入套件跟約 1.6MB 的中文模型。
+   辨識結果可能有錯字，所以只會填進「還是空白提示文字」的列，填完仍要逐行核對。 */
+function updateOcrButton(){
+  const btn = document.getElementById('ocr-btn');
+  if(!btn) return;
+  const need = previewRows.some(r=> r._ocr && r.description === OCR_PLACEHOLDER);
+  btn.style.display = need ? 'inline-block' : 'none';
+}
+
+function setOcrStatus(msg, isError){
+  const el = document.getElementById('ocr-status');
+  el.style.display = 'block';
+  el.textContent = msg;
+  el.className = 'status' + (isError ? ' error' : '');
+}
+
+async function loadTesseract(){
+  if(window.Tesseract) return window.Tesseract;
+  await new Promise((resolve, reject)=>{
+    const sc = document.createElement('script');
+    sc.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';
+    sc.onload = resolve;
+    sc.onerror = ()=> reject(new Error('載入 OCR 套件失敗，請檢查網路後再試'));
+    document.head.appendChild(sc);
+  });
+  return window.Tesseract;
+}
+
+async function runOcr(){
+  const btn = document.getElementById('ocr-btn');
+  const targets = previewRows.filter(r=> r._ocr && r.description === OCR_PLACEHOLDER);
+  if(targets.length === 0 || !window.__lastFile) return;
+
+  btn.disabled = true;
+  let worker = null;
+  try{
+    setOcrStatus('載入 OCR 套件與中文模型中…（第一次較久）', false);
+    const T = await loadTesseract();
+    worker = await T.createWorker('chi_tra', 1, {
+      langPath: 'https://cdn.jsdelivr.net/npm/@tesseract.js-data/chi_tra/4.0.0_best_int',
+      gzip: true
+    });
+    await worker.setParameters({ tessedit_pageseg_mode: '7', preserve_interword_spaces: '1' });
+
+    const params = { data: await window.__lastFile.arrayBuffer() };
+    if(window.__lastPdfPassword) params.password = window.__lastPdfPassword;
+    const pdf = await pdfjsLib.getDocument(params).promise;
+    const pageCache = {};
+    const SCALE = 6;   // 倍率低於這個，小字的中文會常常認錯
+    const PAD = 30;
+    let filled = 0;
+
+    for(let k=0; k<targets.length; k++){
+      const row = targets[k];
+      setOcrStatus(`辨識中… ${k+1} / ${targets.length}`, false);
+      const o = row._ocr;
+      const page = pageCache[o.page] || (pageCache[o.page] = await pdf.getPage(o.page));
+      const viewport = page.getViewport({ scale: SCALE });
+      // 只取這一行：y 往上 6、往下 2.5，避免把上下列的字也吃進來
+      const p1 = viewport.convertToViewportPoint(o.x0, o.y + 6);
+      const p2 = viewport.convertToViewportPoint(o.x1, o.y - 2.5);
+      const left = Math.floor(Math.min(p1[0], p2[0]));
+      const top = Math.floor(Math.min(p1[1], p2[1]));
+      const w = Math.ceil(Math.abs(p2[0] - p1[0]));
+      const h = Math.ceil(Math.abs(p2[1] - p1[1]));
+
+      const canvas = document.createElement('canvas');
+      canvas.width = w + PAD*2;
+      canvas.height = h + PAD*2;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      await page.render({
+        canvasContext: ctx,
+        viewport,
+        transform: [1, 0, 0, 1, PAD - left, PAD - top]
+      }).promise;
+
+      const { data } = await worker.recognize(canvas);
+      let text = (data.text || '').trim()
+        .replace(/(?<=[\u3000-\u9fff\uff00-\uffef])\s+(?=[\u3000-\u9fff\uff00-\uffef])/g, '') // 中文字之間的空白
+        .replace(/^\d\s?(?=[\u4e00-\u9fff])/, ''); // 開頭殘留的單一數字（來自上一欄的雜訊）
+      if(text && row.description === OCR_PLACEHOLDER){
+        row.description = text;
+        filled++;
+      }
+    }
+    drawTable();
+    setOcrStatus(`OCR 完成，補了 ${filled} 筆摘要。辨識結果可能有錯字，請對照原始 PDF 逐行核對。`, false);
+  } catch(err){
+    console.error(err);
+    setOcrStatus('OCR 失敗：' + (err.message || err), true);
+  } finally {
+    if(worker) { try{ await worker.terminate(); }catch(e){} }
+    btn.disabled = false;
+  }
+}
+document.getElementById('ocr-btn').addEventListener('click', runOcr);
 
 /* ---------- 儲存到 Firestore ---------- */
 const saveStatus = document.getElementById('save-status');
