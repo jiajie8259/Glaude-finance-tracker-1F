@@ -593,7 +593,7 @@ const cards = [
     mode:"實體/線上信用卡・台新Pay・保費", settle:"結算日 27 / 回饋結算 28日–次月27日",
     deadline:"7大刷至 2027/12/31；Chill刷2.0至 2027/3/31", official:"https://www.taishinbank.com.tw/TSB/personal/credit/intro/overview/cg047/card001/",
     scenarios:[
-      {cat:"linepay", rate:2.3, label:"2.3%", note:"切換至「Pay著刷」，LINE Pay／全盈+Pay 綁定支付（台新Pay／台新Pay+為3.8%）", cap:"加碼消費上限為永久額度加NT$30萬/期"},
+      {cat:"linepay", rate:3, label:"3%", note:"切換至「Pay著刷」，LINE Pay 綁定支付：基本2.3%+領券加碼0.7%（台新Point，需領券，公告至2027/3/31；台新Pay／台新Pay+為3.8%）", cap:"部分加碼，最多可刷NT$42,857/月"},
       {cat:"insurance", rate:1.3, label:"1.3%", note:"保費一次付清，不須切換方案，回饋無上限（至2027/12/31）"},
       {cat:"daily", rate:3.3, label:"3.3%", note:"切換「天天刷」：台鐵、高鐵、Uber、LINE GO、台灣大車隊、中油直營、全國加油站等"},
       {cat:"online", rate:3.3, label:"3.3%", note:"切換「數趣刷」：蝦皮、momo、酷澎(Coupang)、PChome、Amazon、東森、博客來，及訂閱服務、遊戲點數等"},
@@ -603,7 +603,7 @@ const cards = [
       {cat:"holiday", rate:2, label:"2%", note:"切換「假日刷」：國內國定假日一般消費（排除天災假、四大超商、繳稅費等）"},
       {cat:"chill", rate:10, label:"10%", note:"切換「Chill刷2.0」（2027/1/1–3/31）：指定餐飲／手搖飲通路最高10%（新增壽司郎、可不可等通路），Netflix、Disney+ 等訂閱最高5%，需切換方案"}
     ],
-    fullNote:"每日限切換權益方案一次（當天23:59前於 Richart Life App 切換，以當天最後方案計算）；較高回饋（Level 2）需設定台新帳戶自動扣繳信用卡帳款，並於結帳日前至少3個工作天設定成功，否則僅享 Level 1 較低費率；各方案加碼消費金額上限為「永久信用額度+NT$30萬」/期，超過僅0.3%。未切換對應方案時僅一般消費0.3%回饋。LINE Pay 領券的額外加碼不屬於固定權益，2027年已縮減，實際以官網公告為準。"
+    fullNote:"每日限切換權益方案一次（當天23:59前於 Richart Life App 切換，以當天最後方案計算）；較高回饋（Level 2）需設定台新帳戶自動扣繳信用卡帳款，並於結帳日前至少3個工作天設定成功，否則僅享 Level 1 較低費率；各方案加碼消費金額上限為「永久信用額度+NT$30萬」/期，超過僅0.3%。未切換對應方案時僅一般消費0.3%回饋。LINE Pay 領券加碼為0.7%台新Point，每戶每月上限300點（約刷NT$42,857），目前公告至2027/3/31，之後以官網公告為準。"
   },
   {
     id:"dawa", bank:"永豐銀行", name:"永豐 DaWay 卡", accent:"#4EA491",
@@ -655,46 +655,46 @@ const cards = [
   {
     id:"fubonj", bank:"台北富邦銀行", name:"富邦 J 卡", accent:"#3F7FBF",
     mode:"—", settle:"結算日 8 / 回饋結算 9日–次月8日",
-    deadline:"2027年權益尚未公告，請留意官網", official:"https://www.fubon.com/banking/personal/credit_card/all_card/omiyage/omiyage.htm",
+    deadline:"基本回饋至 2027/12/31；加碼至 2027/3/31", official:"https://www.fubon.com/banking/personal/credit_card/all_card/omiyage/omiyage.htm",
     scenarios:[
-      {cat:"overseasjkt", rate:6, label:"6%", note:"日本／韓國／泰國指定實體店面消費，單筆滿NT$1,000，基本3%+加碼3%，加碼需登錄（每季限量60,000名）；基本3%需設定本行帳戶自動扣繳或電子帳單，否則僅0.5%", cap:"部分加碼，最多可刷NT$33,333/季"},
-      {cat:"suica", rate:10, label:"10%", note:"Apple Pay綁定Suica／PASMO／ICOCA儲值，單筆滿NT$2,000，基本3%+加碼7%，需登錄（限量30,000名）", cap:"部分加碼，最多可刷NT$2,857/季"},
+      {cat:"overseasjkt", rate:6, label:"6%", note:"日本／韓國／泰國指定實體店面消費，單筆滿NT$1,000，基本3%（至2027/12/31）+加碼3%（2027/1/1–3/31，需每月登錄）；基本3%需設定本行帳戶自動扣繳或電子帳單，否則僅0.5%", cap:"部分加碼，最多可刷NT$33,333/季"},
+      {cat:"suica", rate:10, label:"10%", note:"Apple Pay綁定Suica／PASMO／ICOCA儲值，單筆滿NT$2,000，基本3%+加碼7%（2027/1/1–3/31，需每月登錄）", cap:"部分加碼，最多可刷NT$2,857/季"},
       {cat:"taxi", rate:0, label:"現折$50", note:"LINE GO TAXI 單筆滿 $250 現折 $50，每月需登錄"},
       {cat:"daily", rate:1, label:"1%", note:"國內一般消費（需設定本行帳戶自動扣繳或電子帳單，否則0.5%；保費、代繳費、超商、全聯等不計入）"}
     ],
-    fullNote:"⚠️ 富邦尚未公告2027年權益，以上為官網最近一期公告的內容，期間結束後請以官網最新公告為準（官網表示不代表會取消）。權益主力在海外：日韓泰實體店面最高6%、綁定Suica儲值最高10%；國內一般消費為1%。LINE GO TAXI 現折優惠每個月要重新登錄才有效，忘記登錄就沒有折扣。"
+    fullNote:"2027年基本回饋（日韓泰3%、國內1%）至2027/12/31；日韓泰加碼3%與日本交通卡加碼7%目前公告至2027/3/31，之後請留意官網。加碼登錄時段：1月 1/20 16:00–1/31、2月 2/20–2/28、3月 3/20–3/31，用 Fubon+ App 或語音登錄（日韓泰加碼代碼 0107／0203／0303，交通卡 0108／0204／0304），名額額滿為止（官網對名額寫法不一，以官網為準）。權益主力在海外：日韓泰實體店面最高6%、綁定Suica儲值最高10%；國內一般消費為1%。LINE GO TAXI 現折優惠每個月要重新登錄才有效，忘記登錄就沒有折扣。"
   },
   {
     id:"dbseco", bank:"星展銀行", name:"星展 eco 永續極簡卡", accent:"#C9973F",
     mode:"實體卡片・Apple Pay", settle:"結算日 23",
-    deadline:"2027年權益尚未公告，請留意官網", official:"https://www.dbs.com.tw/personal-zh/cards/dbs-credit-cards/eco-ez",
+    deadline:"回饋計畫展延至 2027/6/30（2027年回饋率尚未公告）", official:"https://www.dbs.com.tw/personal-zh/cards/dbs-credit-cards/eco-ez",
     scenarios:[
       {cat:"overseas", rate:5, label:"5%", note:"日本／韓國／泰國／美洲／新加坡指定地區實體消費(1%基本+4%加碼)，需實體卡或Apple Pay/Samsung Pay當地刷卡", cap:"加碼部分最多可刷NT$15,000/月"},
       {cat:"insurance", rate:1, label:"1%", note:"保費，與一般消費同享，無上限"},
       {cat:"daily", rate:1, label:"1%", note:"國內外一般消費，含超商、街口支付，無上限"}
     ],
-    fullNote:"⚠️ 星展尚未公告2027年權益，以上為最近一期公告的內容，請以官網最新公告為準。「保費」與「超商街口支付」和一般消費同享 1% 無上限回饋。星巴克門市刷卡消費調製飲品，可免費更換為燕麥奶或杏仁堅果奶（非現金回饋，屬門市優惠）。⚠️「星展eco永續極簡卡」海外加碼範圍不含歐洲地區實體消費，歐洲加碼要用「星展eco永續卡」（無「極簡」二字，是不同的卡），辦卡時容易搞混，請以卡片全名為準。"
+    fullNote:"⚠️ 星展目前僅知現金積點回饋計畫已展延至2027/6/30，2027年回饋率與上限尚未公告，以上為最近一期公告的內容，請以官網最新公告為準。「保費」與「超商街口支付」和一般消費同享 1% 無上限回饋。星巴克門市刷卡消費調製飲品，可免費更換為燕麥奶或杏仁堅果奶（非現金回饋，屬門市優惠）。⚠️「星展eco永續極簡卡」海外加碼範圍不含歐洲地區實體消費，歐洲加碼要用「星展eco永續卡」（無「極簡」二字，是不同的卡），辦卡時容易搞混，請以卡片全名為準。"
   },
   {
     id:"dbsfly", bank:"星展銀行", name:"星展飛行卡", accent:"#4EA491",
     mode:"積分制・累積到停卡為止", settle:"—",
-    deadline:"2027年權益尚未公告，請留意官網", official:"https://www.dbs.com.tw/personal-zh/cards/travel_titanium/index.html",
+    deadline:"飛行積金計畫展延至 2027/6/30（累積比例尚未公告）", official:"https://www.dbs.com.tw/personal-zh/cards/travel_titanium/index.html",
     scenarios:[
       {cat:"movie", rate:0, label:"6折起", note:"威秀影城購票：週一至週四 2D/TITAN SCREEN 6折~，3D/IMAX 8折~"},
       {cat:"daily", rate:0.29, label:"約0.29%", note:"國內消費每 NT$35 累積 1 點飛行積金，可兌換哩程或折抵消費"}
     ],
-    fullNote:"⚠️ 星展尚未公告2027年權益，以上為最近一期公告的內容，請以官網最新公告為準。飛行積金與哩程／點數綁定，若卡片註銷、積分未兌換完會直接歸零，記得定期關注餘額並在有需要時兌換。"
+    fullNote:"⚠️ 星展目前僅知飛行積金計畫已展延至2027/6/30，累積比例尚未公告，以上為最近一期內容，請以官網最新公告為準。2027年起飛行積金兌換市區停車延長至2027/6/30，但不再適用詮營停車場。飛行積金與哩程／點數綁定，若卡片註銷、積分未兌換完會直接歸零，記得定期關注餘額並在有需要時兌換。"
   },
   {
     id:"ctbc", bank:"中國信託", name:"中國信託中華電信聯名卡", accent:"#3F7FBF",
     mode:"HamiPay", settle:"—",
     deadline:"優惠至 2027/12/31", official:"https://hamipoint.cht.com.tw/creditcard/",
     scenarios:[
-      {cat:"telecom", rate:2, label:"2%", note:"中華電信電信費定期代扣：無限卡／世界卡2倍（2%），御璽卡／鈦金卡及以下1倍（1%），回饋為 Hami Point", cap:"每筆代扣回饋上限500點"},
-      {cat:"overseas", rate:2, label:"最高2%", note:"國外消費（帳單需列國外交易手續費）：無限卡／世界卡2倍，其他卡等1倍，無上限"},
+      {cat:"telecom", rate:1, label:"1%", note:"中華電信電信費定期代扣（鈦金卡1倍），回饋為 Hami Point", cap:"每筆代扣回饋上限500點"},
+      {cat:"overseas", rate:1, label:"1%", note:"國外消費（帳單需列國外交易手續費，鈦金卡1倍），無上限"},
       {cat:"daily", rate:1, label:"1%", note:"國內一般消費，所有卡等皆1倍"}
     ],
-    fullNote:"回饋以 Hami Point 發放（1點=NT$1），可用於中華電信門市、Hami Point 購物商城折抵消費，注意點數使用效期。回饋倍數依卡等而不同，上方標示的2%以無限卡／世界卡為準，其他卡等請自行對照。"
+    fullNote:"回饋以 Hami Point 發放（1點=NT$1），可用於中華電信門市、Hami Point 購物商城折抵消費，注意點數使用效期。本頁依鈦金卡等級（1倍）標示；無限卡、世界卡的電信費與國外消費為2倍。"
   }
 ];
 
